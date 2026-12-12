@@ -10,7 +10,8 @@
 # amount. Order: +10m (hold), +1m, +10s, -10s, -1m, -10m (hold), so it never
 # clamps at the start of the book.
 #
-# Usage: scripts/smoke-skips.sh [package]   (default: com.audiobookshelf.app.debug)
+# Usage: [ANDROID_SERIAL=emulator-5554] scripts/smoke-skips.sh [package]
+#        (default package: com.audiobookshelf.app.debug)
 # Expected amounts must match plugins/constants.js SkipButtons.
 set -euo pipefail
 
@@ -27,13 +28,20 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 # Playback position (ms) and state of $PKG's media session.
 session_field() {
   adb shell dumpsys media_session | awk -v pkg="package=$PKG" -v f="$1" '
-    $0 ~ pkg { found = 1 }
+    $0 ~ pkg "$" { found = 1 }
     found && /state=PlaybackState/ {
       if (match($0, f "=[^,}]*")) { print substr($0, RSTART + length(f) + 1, RLENGTH - length(f) - 1); exit }
     }'
 }
 position_ms() { session_field position; }
-state() { session_field state; }
+# Playback state name (PLAYING, PAUSED, ...) from "{state=PLAYING(3), ...".
+state() {
+  adb shell dumpsys media_session | awk -v pkg="package=$PKG" '
+    $0 ~ pkg "$" { found = 1 }
+    found && /state=PlaybackState/ {
+      if (match($0, /[{]state=[A-Z_]+/)) { print substr($0, RSTART + 7, RLENGTH - 7); exit }
+    }'
+}
 
 # Center "x y" of the WebView node whose text/content-desc is exactly $1.
 center_of() {
@@ -65,12 +73,15 @@ check() {
   printf 'PASS  %-10s %-5s moved %7d ms (expected %7d)\n' "$name" "$gesture" "$delta" "$want"
 }
 
-[[ "$(adb devices | grep -c 'device$')" -eq 1 ]] || fail "need exactly one adb device"
+if [[ -z "${ANDROID_SERIAL:-}" ]]; then
+  [[ "$(adb devices | grep -c 'device$')" -eq 1 ]] || fail "need exactly one adb device (or set ANDROID_SERIAL)"
+fi
 [[ -n "$(position_ms)" ]] || fail "no media session for $PKG (open a book first)"
-if [[ "$(state)" == PLAYING* ]]; then
-  echo "pausing playback"
+if [[ "$(state)" != PAUSED ]]; then
+  echo "pausing playback (state: $(state))"
   adb shell input keyevent KEYCODE_MEDIA_PAUSE
   sleep "$SETTLE_S"
+  [[ "$(state)" == PAUSED ]] || fail "could not pause (state: $(state))"
 fi
 
 check "+10 min" "Skip forward 1m"  hold "$LARGE_HOLD"
