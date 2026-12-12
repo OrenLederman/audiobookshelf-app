@@ -35,19 +35,31 @@ const PlayerState = {
   ENDED: 3
 }
 
+// On-screen skip buttons in the player (components/app/AudioPlayer.vue).
+// Every tunable for them lives here. Headset and notification jumps still use
+// the "Jump backwards/forwards time" settings.
+const SkipButtons = {
+  SMALL_SECONDS: 10, // tap on the inner pair
+  LARGE_SECONDS: 60, // tap on the outer pair
+  LARGE_HOLD_SECONDS: 600, // long press on the outer pair
+  LONG_PRESS_MS: 500 // how long a press must last to count as a long press
+}
+
 const Constants = {
   DownloadStatus,
   SyncStatus,
   CoverDestination,
   BookCoverAspectRatio,
   PlayMethod,
-  PlayerState
+  PlayerState,
+  SkipButtons
 }
 
 export {
   PlayMethod,
   PlayerState,
-  BookCoverAspectRatio
+  BookCoverAspectRatio,
+  SkipButtons
 }
 
 export default ({ app }, inject) => {

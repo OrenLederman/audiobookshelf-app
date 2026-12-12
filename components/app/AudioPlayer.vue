@@ -86,20 +86,17 @@
       <div id="playerControls" class="absolute right-0 bottom-0 mx-auto" style="max-width: 414px">
         <div class="flex items-center max-w-full" :class="playerSettings.lockUi ? 'justify-center' : 'justify-between'">
           <span v-show="showFullscreen && !playerSettings.lockUi" class="material-symbols next-icon text-fg cursor-pointer" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpChapterStart">first_page</span>
-          <div v-show="!playerSettings.lockUi" class="jump-icon text-fg cursor-pointer flex flex-col items-center" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpBackwards">
-            <span class="material-symbols text-3xl leading-none">replay</span>
-            <span v-if="showFullscreen" class="jump-label text-[10px] font-semibold leading-tight">{{ jumpBackwardsLabel }}</span>
-          </div>
+          <!-- Skip buttons: outer pair = 1 min (long press = 10 min, fullscreen only), inner pair = 10 s. Amounts in plugins/constants.js SkipButtons -->
+          <app-skip-button v-show="showFullscreen && !playerSettings.lockUi" role="button" :aria-label="`Skip back ${skipLargeLabel}`" icon="replay" :label="skipLargeLabel" :show-label="showFullscreen" hold :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @tap="jumpBy(-skipButtons.LARGE_SECONDS)" @hold="jumpBy(-skipButtons.LARGE_HOLD_SECONDS)" />
+          <app-skip-button v-show="!playerSettings.lockUi" role="button" :aria-label="`Skip back ${skipSmallLabel}`" icon="replay_10" :label="skipSmallLabel" :show-label="showFullscreen" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @tap="jumpBy(-skipButtons.SMALL_SECONDS)" />
           <div class="play-btn cursor-pointer shadow-sm flex items-center justify-center rounded-full text-primary mx-4 relative overflow-hidden" :style="{ backgroundColor: coverRgb }" :class="{ 'animate-spin': seekLoading }" @mousedown.prevent @mouseup.prevent @click.stop="playPauseClick">
             <div v-if="!coverBgIsLight" class="absolute top-0 left-0 w-full h-full bg-white bg-opacity-20 pointer-events-none" />
 
             <span v-if="!showLoadingState" class="material-symbols fill" :class="{ 'text-white': coverRgb && !coverBgIsLight }">{{ seekLoading ? 'autorenew' : !isPlaying ? 'play_arrow' : 'pause' }}</span>
             <widgets-spinner-icon v-else class="h-8 w-8" />
           </div>
-          <div v-show="!playerSettings.lockUi" class="jump-icon text-fg cursor-pointer flex flex-col items-center" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @click.stop="jumpForward">
-            <span class="material-symbols text-3xl leading-none">forward_media</span>
-            <span v-if="showFullscreen" class="jump-label text-[10px] font-semibold leading-tight">{{ jumpForwardLabel }}</span>
-          </div>
+          <app-skip-button v-show="!playerSettings.lockUi" role="button" :aria-label="`Skip forward ${skipSmallLabel}`" icon="forward_10" :label="skipSmallLabel" :show-label="showFullscreen" :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @tap="jumpBy(skipButtons.SMALL_SECONDS)" />
+          <app-skip-button v-show="showFullscreen && !playerSettings.lockUi" role="button" :aria-label="`Skip forward ${skipLargeLabel}`" icon="forward_media" :label="skipLargeLabel" :show-label="showFullscreen" hold :class="showLoadingState ? 'text-opacity-10' : 'text-opacity-75'" @tap="jumpBy(skipButtons.LARGE_SECONDS)" @hold="jumpBy(skipButtons.LARGE_HOLD_SECONDS)" />
           <span v-show="showFullscreen && !playerSettings.lockUi" class="material-symbols next-icon text-fg cursor-pointer" :class="nextChapter && !showLoadingState ? 'text-opacity-75' : 'text-opacity-10'" @click.stop="jumpNextChapter">last_page</span>
         </div>
       </div>
@@ -135,7 +132,7 @@ import { AbsAudioPlayer } from '@/plugins/capacitor'
 import { Dialog } from '@capacitor/dialog'
 import { getAverageColorFromCoverUrl } from '@/utils/coverAverageColor'
 import WrappingMarquee from '@/assets/WrappingMarquee.js'
-import jumpLabelMixin from '@/mixins/jumpLabel'
+import { SkipButtons } from '@/plugins/constants'
 
 export default {
   props: {
@@ -147,7 +144,6 @@ export default {
     sleepTimeRemaining: Number,
     serverLibraryItemId: String
   },
-  mixins: [jumpLabelMixin],
   data() {
     return {
       windowHeight: 0,
@@ -249,17 +245,14 @@ export default {
 
       return items
     },
-    jumpForwardLabel() {
-      return this.getJumpLabel(this.jumpForwardTime)
+    skipButtons() {
+      return SkipButtons
     },
-    jumpBackwardsLabel() {
-      return this.getJumpLabel(this.jumpBackwardsTime)
+    skipSmallLabel() {
+      return this.getSkipLabel(SkipButtons.SMALL_SECONDS)
     },
-    jumpForwardTime() {
-      return this.$store.getters['getJumpForwardTime']
-    },
-    jumpBackwardsTime() {
-      return this.$store.getters['getJumpBackwardsTime']
+    skipLargeLabel() {
+      return this.getSkipLabel(SkipButtons.LARGE_SECONDS)
     },
     bookCoverAspectRatio() {
       return this.$store.getters['libraries/getBookCoverAspectRatio']
@@ -514,15 +507,17 @@ export default {
     restart() {
       this.seek(0)
     },
-    async jumpBackwards() {
-      await this.$hapticsImpact()
-      if (this.showLoadingState) return
-      AbsAudioPlayer.seekBackward({ value: this.jumpBackwardsTime })
+    getSkipLabel(seconds) {
+      // Whole minutes as "1m", anything else as "10s"
+      if (seconds >= 60 && seconds % 60 === 0) return this.$getString('UnitMinutesShort', [this.$formatNumber(seconds / 60)])
+      return this.$getString('UnitSecondsShort', [this.$formatNumber(seconds)])
     },
-    async jumpForward() {
+    // seconds < 0 jumps back, > 0 jumps forward (on-screen skip buttons)
+    async jumpBy(seconds) {
       await this.$hapticsImpact()
       if (this.showLoadingState) return
-      AbsAudioPlayer.seekForward({ value: this.jumpForwardTime })
+      if (seconds < 0) AbsAudioPlayer.seekBackward({ value: -seconds })
+      else AbsAudioPlayer.seekForward({ value: seconds })
     },
     setStreamReady() {
       this.readyTrackWidth = this.trackWidth
