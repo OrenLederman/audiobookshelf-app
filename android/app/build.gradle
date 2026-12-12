@@ -22,8 +22,26 @@ kotlin {
   jvmToolchain(17)
 }
 
+// Release signing: read from the gitignored android/keystore.properties
+// (storeFile, storePassword, keyAlias, keyPassword). Never commit keys or passwords.
+def keystorePropertiesFile = rootProject.file('keystore.properties')
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+  keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
+}
+
 android {
   namespace 'com.audiobookshelf.app'
+  signingConfigs {
+    if (keystorePropertiesFile.exists()) {
+      release {
+        storeFile file(keystoreProperties['storeFile'])
+        storePassword keystoreProperties['storePassword']
+        keyAlias keystoreProperties['keyAlias']
+        keyPassword keystoreProperties['keyPassword']
+      }
+    }
+  }
   buildFeatures {
     viewBinding true
     buildConfig true
@@ -56,6 +74,9 @@ android {
       proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
     }
     release {
+      if (keystorePropertiesFile.exists()) {
+        signingConfig signingConfigs.release
+      }
       minifyEnabled false
       proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
     }
