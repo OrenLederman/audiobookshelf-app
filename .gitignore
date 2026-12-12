@@ -91,3 +91,9 @@ sw.*
 
 /resources/
 /android/app/release/
+# Signing keys and local config: never commit (public fork)
+*.jks
+*.keystore
+keystore.properties
+local.properties
+secrets/
