@@ -176,7 +176,7 @@ class AbsAudioPlayer : Plugin() {
    * Fork (#39): the WebView asks for the session the native player already has.
    * After Android recreates the activity, the UI otherwise never learns about a book that is
    * still playing (onPlaybackSession only fires when a session is prepared).
-   * Resolves { openPlayer, session?, isPlaying?, playbackSpeed?, currentTime?, duration?, playerState? }.
+   * Resolves { openPlayer, session?, isPlaying?, playbackSpeed?, currentTime?, duration?, playerState? (READY|BUFFERING|ENDED) }.
    */
   @PluginMethod
   fun getCurrentSession(call: PluginCall) {
@@ -207,7 +207,8 @@ class AbsAudioPlayer : Plugin() {
         ret.put("playerState", when (player.playbackState) {
           Player.STATE_BUFFERING -> PlayerState.BUFFERING.name
           Player.STATE_ENDED -> PlayerState.ENDED.name
-          Player.STATE_IDLE -> PlayerState.IDLE.name
+          // IDLE (e.g. after a stream error) reads as READY, like handleOnResume: IDLE would
+          // leave the UI loading with a dead play button
           else -> PlayerState.READY.name
         })
       }
