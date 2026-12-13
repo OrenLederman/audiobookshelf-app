@@ -916,6 +916,36 @@ export default {
       AbsAudioPlayer.addListener('onProgressSyncFailing', this.showProgressSyncIsFailing)
       AbsAudioPlayer.addListener('onProgressSyncSuccess', this.showProgressSyncSuccess)
       AbsAudioPlayer.addListener('onPlaybackSpeedChanged', this.onPlaybackSpeedChanged)
+      AbsAudioPlayer.addListener('onOpenPlayer', this.onOpenPlayer)
+
+      this.reattachSession()
+    },
+    // Fork (#39): after Android recreates the app's screen, pick up the book the native player
+    // still has, without preparing it again (no audio hiccup, no position jump). Also opens the
+    // full player when the app was opened from the player notification, lock screen or widget.
+    async reattachSession() {
+      if (this.$platform !== 'android') return
+      let res = null
+      try {
+        res = await AbsAudioPlayer.getCurrentSession()
+      } catch (error) {
+        console.error('[AudioPlayer] getCurrentSession failed', error)
+        return
+      }
+      if (!res?.session) return
+
+      if (this.playbackSession?.id !== res.session.id) {
+        this.onPlaybackSession(res.session)
+        this.$emit('sessionReattached', res.session)
+        await this.$nextTick() // the player's time label and track exist only after this render
+      }
+      if (res.playbackSpeed) this.onPlaybackSpeedChanged({ value: res.playbackSpeed })
+      this.onMetadata({ duration: res.duration || 0, currentTime: res.currentTime || 0, playerState: res.playerState || 'READY' })
+      this.onPlayingUpdate({ value: !!res.isPlaying })
+      if (res.openPlayer) this.expandToFullscreen()
+    },
+    onOpenPlayer() {
+      if (this.playbackSession) this.expandToFullscreen()
     },
     async screenOrientationChange() {
       if (this.isRefreshingUI) return

@@ -41,7 +41,11 @@ class MainActivity : BridgeActivity() {
 
   val REQUEST_PERMISSIONS = 1
 
+  // Fork (#39): false when Android recreates the activity from saved state (same old intent)
+  var isFreshLaunch = true
+
   public override fun onCreate(savedInstanceState: Bundle?) {
+    isFreshLaunch = savedInstanceState == null
     DbManager.initialize(applicationContext)
 
     registerPlugin(AbsAudioPlayer::class.java)

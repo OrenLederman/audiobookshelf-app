@@ -16,6 +16,7 @@ import androidx.media.session.MediaButtonReceiver
 import com.audiobookshelf.app.data.PlaybackSession
 import com.audiobookshelf.app.device.DeviceManager
 import com.audiobookshelf.app.managers.DbManager
+import com.audiobookshelf.app.player.PlayerNotificationService
 import com.bumptech.glide.Glide
 import com.bumptech.glide.request.RequestOptions
 import com.bumptech.glide.request.target.AppWidgetTarget
@@ -56,6 +57,7 @@ internal fun updateAppWidget(context: Context, appWidgetManager: AppWidgetManage
   Log.i(tag, "updateAppWidget ${playbackSession?.displayTitle ?: "No Title"} isPlaying=$isPlaying isAppClosed=$isAppClosed")
   val wholeWidgetClickI = Intent(context, MainActivity::class.java)
   wholeWidgetClickI.flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK
+  wholeWidgetClickI.putExtra(PlayerNotificationService.EXTRA_OPEN_PLAYER, true) // Fork (#39)
   val wholeWidgetClickPI = PendingIntent.getActivity(
     context,
     System.currentTimeMillis().toInt(),
