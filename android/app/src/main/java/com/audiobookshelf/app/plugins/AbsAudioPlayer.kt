@@ -180,11 +180,14 @@ class AbsAudioPlayer : Plugin() {
    */
   @PluginMethod
   fun getCurrentSession(call: PluginCall) {
-    if (!::playerNotificationService.isInitialized) {
-      pendingSessionCalls.add(call)
-      return
+    // Main thread, like the service-ready callback that drains pendingSessionCalls
+    Handler(Looper.getMainLooper()).post {
+      if (!::playerNotificationService.isInitialized) {
+        pendingSessionCalls.add(call)
+      } else {
+        resolveCurrentSession(call)
+      }
     }
-    resolveCurrentSession(call)
   }
 
   private fun resolveCurrentSession(call: PluginCall) {
