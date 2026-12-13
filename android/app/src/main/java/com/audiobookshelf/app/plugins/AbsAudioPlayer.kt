@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import com.google.android.exoplayer2.Player
 import com.audiobookshelf.app.MainActivity
 import com.audiobookshelf.app.data.*
 import com.audiobookshelf.app.device.DeviceManager
@@ -41,7 +42,7 @@ class AbsAudioPlayer : Plugin() {
   // the lock-screen player or the widget. One plugin instance per activity, so these reset
   // whenever Android recreates the activity.
   private var pendingOpenPlayer = false // consumed by the next getCurrentSession call
-  private var jsAttached = false // the WebView has called getCurrentSession (its listeners exist)
+  private var jsAttached = false // getCurrentSession has answered the WebView (it now has the session)
   private val pendingSessionCalls = mutableListOf<PluginCall>() // asked before the service was bound
 
   override fun load() {
@@ -175,11 +176,10 @@ class AbsAudioPlayer : Plugin() {
    * Fork (#39): the WebView asks for the session the native player already has.
    * After Android recreates the activity, the UI otherwise never learns about a book that is
    * still playing (onPlaybackSession only fires when a session is prepared).
-   * Resolves { openPlayer, session?, isPlaying?, playbackSpeed?, currentTime?, duration? }.
+   * Resolves { openPlayer, session?, isPlaying?, playbackSpeed?, currentTime?, duration?, playerState? }.
    */
   @PluginMethod
   fun getCurrentSession(call: PluginCall) {
-    jsAttached = true
     if (!::playerNotificationService.isInitialized) {
       pendingSessionCalls.add(call)
       return
@@ -201,8 +201,16 @@ class AbsAudioPlayer : Plugin() {
         ret.put("playbackSpeed", player.playbackParameters.speed.toDouble())
         ret.put("currentTime", playerNotificationService.getCurrentTimeSeconds())
         ret.put("duration", session.getTotalDuration())
+        ret.put("playerState", when (player.playbackState) {
+          Player.STATE_BUFFERING -> PlayerState.BUFFERING.name
+          Player.STATE_ENDED -> PlayerState.ENDED.name
+          Player.STATE_IDLE -> PlayerState.IDLE.name
+          else -> PlayerState.READY.name
+        })
       }
       call.resolve(ret)
+      // Until now an open-player tap is kept for this answer; after it, it is sent as an event
+      jsAttached = true
       if (session != null) playerNotificationService.sleepTimerManager.sendCurrentSleepTimerState()
     }
   }

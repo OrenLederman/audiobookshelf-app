@@ -940,7 +940,7 @@ export default {
         await this.$nextTick() // the player's time label and track exist only after this render
       }
       if (res.playbackSpeed) this.onPlaybackSpeedChanged({ value: res.playbackSpeed })
-      this.onMetadata({ duration: res.duration || 0, currentTime: res.currentTime || 0, playerState: 'READY' })
+      this.onMetadata({ duration: res.duration || 0, currentTime: res.currentTime || 0, playerState: res.playerState || 'READY' })
       this.onPlayingUpdate({ value: !!res.isPlaying })
       if (res.openPlayer) this.expandToFullscreen()
     },
