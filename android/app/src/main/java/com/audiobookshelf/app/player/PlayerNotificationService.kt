@@ -73,6 +73,10 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
     var isUnmeteredNetwork = false
     var hasNetworkConnectivity = false // Not 100% reliable has internet
     var isSwitchingPlayer = false // Used when switching between cast player and exoplayer
+
+    // Fork (#39): intent extra that asks the app to open the full-screen player
+    const val EXTRA_OPEN_PLAYER = "com.audiobookshelf.app.OPEN_PLAYER"
+    const val OPEN_PLAYER_REQUEST_CODE = 39
   }
 
   private val tag = "PlayerNotificationServ"
@@ -264,9 +268,16 @@ class PlayerNotificationService : MediaBrowserServiceCompat() {
               createNotificationChannel(channelId, channelName)
             } else ""
 
+    // Fork (#39): tapping the notification or the lock-screen player opens the full player
     val sessionActivityPendingIntent =
             packageManager?.getLaunchIntentForPackage(packageName)?.let { sessionIntent ->
-              PendingIntent.getActivity(this, 0, sessionIntent, PendingIntent.FLAG_IMMUTABLE)
+              sessionIntent.putExtra(EXTRA_OPEN_PLAYER, true)
+              PendingIntent.getActivity(
+                      this,
+                      OPEN_PLAYER_REQUEST_CODE,
+                      sessionIntent,
+                      PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+              )
             }
 
     mediaSession =

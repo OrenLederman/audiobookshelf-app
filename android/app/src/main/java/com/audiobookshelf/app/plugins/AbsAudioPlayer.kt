@@ -1,5 +1,6 @@
 package com.audiobookshelf.app.plugins
 
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -36,9 +37,19 @@ class AbsAudioPlayer : Plugin() {
   // Track foreground state to avoid flooding WebView with events while backgrounded
   private var isInForeground: Boolean = true
 
+  // Fork (#39): open the full player when the app is opened from the player notification,
+  // the lock-screen player or the widget. One plugin instance per activity, so these reset
+  // whenever Android recreates the activity.
+  private var pendingOpenPlayer = false // consumed by the next getCurrentSession call
+  private var jsAttached = false // the WebView has called getCurrentSession (its listeners exist)
+  private val pendingSessionCalls = mutableListOf<PluginCall>() // asked before the service was bound
+
   override fun load() {
     mainActivity = (activity as MainActivity)
     apiHandler = ApiHandler(mainActivity)
+
+    // A recreated activity gets its original intent again: only honor the extra on a fresh launch
+    if (mainActivity.isFreshLaunch && wantsOpenPlayer(activity.intent)) pendingOpenPlayer = true
 
     try {
       initCastManager()
@@ -117,6 +128,11 @@ class AbsAudioPlayer : Plugin() {
       })
 
       MediaEventManager.clientEventEmitter = playerNotificationService.clientEventEmitter
+
+      // Fork (#39): answer getCurrentSession calls that arrived before the service was bound
+      val waiting = pendingSessionCalls.toList()
+      pendingSessionCalls.clear()
+      waiting.forEach { resolveCurrentSession(it) }
     }
     mainActivity.pluginCallback = foregroundServiceReady
   }
@@ -135,6 +151,60 @@ class AbsAudioPlayer : Plugin() {
   override fun handleOnPause() {
     super.handleOnPause()
     isInForeground = false
+  }
+
+  // Fork (#39): app already running (or recreated) and opened again from the notification/widget
+  override fun handleOnNewIntent(intent: Intent) {
+    super.handleOnNewIntent(intent)
+    if (!wantsOpenPlayer(intent)) return
+    if (jsAttached) {
+      notifyListeners("onOpenPlayer", JSObject())
+    } else {
+      pendingOpenPlayer = true
+    }
+  }
+
+  private fun wantsOpenPlayer(intent: Intent?): Boolean {
+    if (intent == null) return false
+    // Reopening from Recents replays the old intent: ignore it
+    if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false
+    return intent.getBooleanExtra(PlayerNotificationService.EXTRA_OPEN_PLAYER, false)
+  }
+
+  /**
+   * Fork (#39): the WebView asks for the session the native player already has.
+   * After Android recreates the activity, the UI otherwise never learns about a book that is
+   * still playing (onPlaybackSession only fires when a session is prepared).
+   * Resolves { openPlayer, session?, isPlaying?, playbackSpeed?, currentTime?, duration? }.
+   */
+  @PluginMethod
+  fun getCurrentSession(call: PluginCall) {
+    jsAttached = true
+    if (!::playerNotificationService.isInitialized) {
+      pendingSessionCalls.add(call)
+      return
+    }
+    resolveCurrentSession(call)
+  }
+
+  private fun resolveCurrentSession(call: PluginCall) {
+    Handler(Looper.getMainLooper()).post {
+      val ret = JSObject()
+      ret.put("openPlayer", pendingOpenPlayer)
+      pendingOpenPlayer = false
+
+      val session = playerNotificationService.currentPlaybackSession
+      if (session != null) {
+        val player = playerNotificationService.currentPlayer
+        ret.put("session", JSObject(jacksonMapper.writeValueAsString(session)))
+        ret.put("isPlaying", player.isPlaying)
+        ret.put("playbackSpeed", player.playbackParameters.speed.toDouble())
+        ret.put("currentTime", playerNotificationService.getCurrentTimeSeconds())
+        ret.put("duration", session.getTotalDuration())
+      }
+      call.resolve(ret)
+      if (session != null) playerNotificationService.sleepTimerManager.sendCurrentSleepTimerState()
+    }
   }
 
   override fun handleOnResume() {

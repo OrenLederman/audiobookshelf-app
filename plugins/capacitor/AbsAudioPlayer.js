@@ -166,6 +166,11 @@ class AbsAudioPlayerWeb extends WebPlugin {
     }
   }
 
+  // PluginMethod (fork #39; the web player has no native session to re-attach)
+  async getCurrentSession() {
+    return { openPlayer: false }
+  }
+
   // PluginMethod
   async getIsCastAvailable() {
     return false
